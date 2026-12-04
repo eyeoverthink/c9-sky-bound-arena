@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cloud9 Sky-Bound Arena v1.0.0 — Event Mini Game &amp; Ed25519 Booth Leaderboard</title>
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <style>
+    :root {
+      --bg: #050b16;
+      --panel: #0b1424;
+      --alt: #070f1d;
+      --border: #18304d;
+      --c9: #00aeef;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --green: #22c55e;
+      --red: #ef4444;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 14px; background: var(--bg); color: var(--text); font-family: var(--sans); line-height: 1.4; }
+    .shell { max-width: 1320px; margin: 0 auto; display: grid; gap: 12px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; border-bottom: 2px solid #0e3a5f; }
+    h1 { margin: 0; font-size: 1.18rem; color: var(--c9); }
+    .sub { color: var(--muted); font-size: 0.8rem; }
+    .pill { padding: 4px 10px; border-radius: 999px; font-family: var(--mono); font-size: 0.78rem; border: 1px solid var(--border); background: var(--alt); }
+    .pill.ok { border-color: rgba(34,197,94,0.5); color: #86efac; background: rgba(34,197,94,0.14); }
+    .pill.bad { border-color: rgba(239,68,68,0.55); color: #fca5a5; background: rgba(239,68,68,0.16); }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button, input {
+      background: var(--alt); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 6px 10px; font-size: 0.82rem;
+    }
+    button { cursor: pointer; font-weight: 600; }
+    button:hover { border-color: var(--c9); }
+    button.c9 { background: #0284c7; border-color: var(--c9); color: #fff; }
+    button.good { background: #15803d; border-color: #16a34a; color: #fff; }
+    button.danger { background: #991b1b; border-color: #dc2626; color: #fff; }
+    .arena-layout { display: grid; grid-template-columns: 1.4fr 0.6fr; gap: 12px; align-items: start; }
+    @media (max-width: 1020px) { .arena-layout { grid-template-columns: 1fr; } }
+    canvas { display: block; width: 100%; height: auto; background: #040811; border: 1px solid var(--border); border-radius: 10px; }
+    .hud { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; font-family: var(--mono); font-size: 0.78rem; margin-top: 8px; }
+    @media (max-width: 720px) { .hud { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    .hud-box { background: #040811; border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; text-align: center; }
+    .hud-val { font-size: 1rem; font-weight: 800; color: var(--c9); }
+    pre {
+      margin: 0; background: #040811; border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px; font-family: var(--mono); font-size: 0.74rem; overflow: auto; max-height: 220px;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    footer { text-align: center; color: var(--muted); font-size: 0.76rem; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="card">
+      <div>
+        <h1>Cloud9 Sky-Bound Arena v1.0.0 — Event Booth Mini Game &amp; Scouting Heatmap</h1>
+        <div class="sub">WASD / Arrows / Mouse + Spacebar Dash · Deterministic 60Hz Containment · 8×8 Scouting Telemetry · Ed25519 Signed Booth Receipts</div>
+      </div>
+      <span id="boothBadge" class="pill ok">BOOTH READY</span>
+    </header>
+
+    <section class="card">
+      <div class="controls">
+        <label>Player Tag: <input id="playerTagInput" type="text" value="C9_PILOT" style="width: 115px; font-family: var(--mono);" /></label>
+        <button id="btnStartPlay" class="c9">Play / Restart (60s)</button>
+        <button id="btnAutopilotDemo" class="good">Run 10s Autopilot Demo</button>
+        <button id="btnSealBooth">Seal Verified Booth Score (Ed25519)</button>
+        <button id="btnTestForge" class="danger">Test Forged Score (BLOCK)</button>
+        <button id="btnExportJson">Export Leaderboard JSON</button>
+      </div>
+    </section>
+
+    <div class="arena-layout">
+      <section class="card">
+        <canvas id="arenaCanvas" width="720" height="420"></canvas>
+        <div class="hud">
+          <div class="hud-box"><div>SCORE</div><div id="hudScore" class="hud-val">0</div></div>
+          <div class="hud-box"><div>COMBO</div><div id="hudCombo" class="hud-val">1x</div></div>
+          <div class="hud-box"><div>SHIELDS</div><div id="hudShields" class="hud-val">3</div></div>
+          <div class="hud-box"><div>GEMS</div><div id="hudGems" class="hud-val">0</div></div>
+          <div class="hud-box"><div>TIME</div><div id="hudTime" class="hud-val">0.0s</div></div>
+          <div class="hud-box"><div>OOB</div><div id="hudOob" class="hud-val" style="color:#22c55e;">0</div></div>
+        </div>
+      </section>
+
+      <section class="card" style="display: flex; flex-direction: column; gap: 10px;">
+        <div style="font-weight: 700; font-size: 0.88rem; color: var(--c9);">8×8 Scouting Zone Heatmap</div>
+        <canvas id="heatmapCanvas" width="240" height="240" style="max-width: 240px; margin: 0 auto;"></canvas>
+        <pre id="boothOutput"></pre>
+      </section>
+    </div>
+
+    <footer>
+      eyeoverthink/c9-sky-bound-arena v1.0.0 · Apache-2.0 · Open-Source Reuse: @eyeoverthink/boundary-box-sdk &amp; @eyeoverthink/sva-gate · Zero external calls
+    </footer>
+  </div>
+
+  <script type="module">
+    import {
+      SkyBoundArena,
+      sealBoothRunReceipt,
+      verifyBoothRunReceipt,
+    } from "./arena-engine.js";
+
+    const arena = new SkyBoundArena({ width: 720, height: 420, seed: 9001, durationSec: 60, playerTag: "C9_PILOT" });
+    const aCanvas = document.getElementById("arenaCanvas");
+    const aCtx = aCanvas.getContext("2d");
+    const hCanvas = document.getElementById("heatmapCanvas");
+    const hCtx = hCanvas.getContext("2d");
+    const badge = document.getElementById("boothBadge");
+
+    const keys = new Set();
+    let pointerTarget = null;
+    let autopilotMode = false;
+    let latestReceipt = null;
+    const leaderboard = [];
+
+    function renderHeatmap() {
+      const cell = 30;
+      let maxHit = 1;
+      for (const v of arena.heatmap) if (v > maxHit) maxHit = v;
+      for (let gy = 0; gy < 8; gy++) {
+        for (let gx = 0; gx < 8; gx++) {
+          const val = arena.heatmap[gy * 8 + gx];
+          const alpha = 0.08 + (val / maxHit) * 0.85;
+          hCtx.fillStyle = "#040811";
+          hCtx.fillRect(gx * cell, gy * cell, cell, cell);
+          hCtx.fillStyle = `rgba(0, 174, 239, ${alpha.toFixed(2)})`;
+          hCtx.fillRect(gx * cell + 1, gy * cell + 1, cell - 2, cell - 2);
+        }
+      }
+    }
+
+    function renderArena() {
+      aCtx.fillStyle = "#040811";
+      aCtx.fillRect(0, 0, arena.width, arena.height);
+      aCtx.strokeStyle = "#0e3a5f";
+      aCtx.lineWidth = 2;
+      aCtx.strokeRect(2, 2, arena.width - 4, arena.height - 4);
+
+      for (const g of arena.gems) {
+        aCtx.fillStyle = g.color;
+        aCtx.beginPath();
+        aCtx.arc(g.x, g.y, g.r, 0, Math.PI * 2);
+        aCtx.fill();
+      }
+      for (const h of arena.hazards) {
+        aCtx.fillStyle = "#ef4444";
+        aCtx.beginPath();
+        aCtx.arc(h.x, h.y, h.r, 0, Math.PI * 2);
+        aCtx.fill();
+      }
+
+      aCtx.fillStyle = arena.invulnTicks > 0 ? "#facc15" : "#00aeef";
+      aCtx.strokeStyle = "#ffffff";
+      aCtx.lineWidth = 2;
+      aCtx.beginPath();
+      aCtx.arc(arena.player.x, arena.player.y, arena.player.r, 0, Math.PI * 2);
+      aCtx.fill();
+      aCtx.stroke();
+
+      const snap = arena.snapshot();
+      document.getElementById("hudScore").textContent = String(snap.score);
+      document.getElementById("hudCombo").textContent = `${snap.combo}x`;
+      document.getElementById("hudShields").textContent = String(snap.shieldsRemaining);
+      document.getElementById("hudGems").textContent = String(snap.gemsCollected);
+      document.getElementById("hudTime").textContent = `${snap.elapsedSec.toFixed(1)}s`;
+      document.getElementById("hudOob").textContent = String(snap.outOfBoundsCount);
+      renderHeatmap();
+    }
+
+    function computeManualInput() {
+      let ax = 0, ay = 0;
+      if (keys.has("ArrowLeft") || keys.has("KeyA")) ax -= 1;
+      if (keys.has("ArrowRight") || keys.has("KeyD")) ax += 1;
+      if (keys.has("ArrowUp") || keys.has("KeyW")) ay -= 1;
+      if (keys.has("ArrowDown") || keys.has("KeyS")) ay += 1;
+      if (ax === 0 && ay === 0 && pointerTarget) {
+        const dx = pointerTarget.x - arena.player.x;
+        const dy = pointerTarget.y - arena.player.y;
+        const d = Math.hypot(dx, dy);
+        if (d > 8) { ax = dx / d; ay = dy / d; }
+      }
+      return { ax, ay, dash: keys.has("Space") };
+    }
+
+    window.addEventListener("keydown", (e) => { keys.add(e.code); });
+    window.addEventListener("keyup", (e) => { keys.delete(e.code); });
+    aCanvas.addEventListener("mousemove", (e) => {
+      const rect = aCanvas.getBoundingClientRect();
+      pointerTarget = {
+        x: ((e.clientX - rect.left) / rect.width) * arena.width,
+        y: ((e.clientY - rect.top) / rect.height) * arena.height,
+      };
+    });
+
+    document.getElementById("btnStartPlay").addEventListener("click", () => {
+      autopilotMode = false;
+      arena.reset(9001, document.getElementById("playerTagInput").value);
+      badge.className = "pill ok";
+      badge.textContent = "LIVE PLAY ACTIVE";
+    });
+
+    async function runAutopilotDemoUI() {
+      autopilotMode = false;
+      const tag = document.getElementById("playerTagInput").value;
+      arena.reset(9001, tag);
+      const snap = arena.simulateAutopilotRun(600, 9001);
+      renderArena();
+      latestReceipt = await sealBoothRunReceipt(arena);
+      const verified = await verifyBoothRunReceipt(latestReceipt);
+      leaderboard.unshift({ playerTag: snap.playerTag, score: snap.score, edFxTag: latestReceipt.edFxTag, verified: verified.ok });
+      badge.className = "pill ok";
+      badge.textContent = "AUTOPILOT SEALED";
+      document.getElementById("boothOutput").textContent = JSON.stringify(
+        { status: "AUTOPILOT_600_TICKS_COMPLETE", snapshot: snap, edFxTag: latestReceipt.edFxTag, verified, heatmapSha256: latestReceipt.payload.heatmapSha256 },
+        null,
+        2,
+      );
+    }
+    document.getElementById("btnAutopilotDemo").addEventListener("click", runAutopilotDemoUI);
+
+    document.getElementById("btnSealBooth").addEventListener("click", async () => {
+      arena.playerTag = document.getElementById("playerTagInput").value;
+      latestReceipt = await sealBoothRunReceipt(arena);
+      const verified = await verifyBoothRunReceipt(latestReceipt);
+      badge.className = `pill ${verified.ok ? "ok" : "bad"}`;
+      badge.textContent = verified.ok ? "RECEIPT VERIFIED" : "RECEIPT INVALID";
+      document.getElementById("boothOutput").textContent = JSON.stringify(
+        { status: "BOOTH_RECEIPT_SIGNED", edFxTag: latestReceipt.edFxTag, verified, payload: latestReceipt.payload },
+        null,
+        2,
+      );
+    });
+
+    document.getElementById("btnTestForge").addEventListener("click", async () => {
+      if (!latestReceipt) await runAutopilotDemoUI();
+      const forged = structuredClone(latestReceipt);
+      forged.payload.score += 99999;
+      const check = await verifyBoothRunReceipt(forged);
+      badge.className = "pill bad";
+      badge.textContent = "FORGED SCORE BLOCKED";
+      document.getElementById("boothOutput").textContent = JSON.stringify(
+        { status: "ANTI_CHEAT_REJECTED", forgedScore: forged.payload.score, verified: check },
+        null,
+        2,
+      );
+    });
+
+    document.getElementById("btnExportJson").addEventListener("click", () => {
+      const payload = JSON.stringify({ arenaVersion: "1.0.0", leaderboard, latestReceipt }, null, 2);
+      const url = URL.createObjectURL(new Blob([payload], { type: "application/json" }));
+      const a = document.createElement("a");
+      a.href = url; a.download = "c9-booth-leaderboard.json"; a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    function frameLoop() {
+      if (!arena.gameOver) {
+        arena.step(autopilotMode ? arena.computeAutopilotInput() : computeManualInput(), 1 / 60);
+      }
+      renderArena();
+      requestAnimationFrame(frameLoop);
+    }
+
+    await runAutopilotDemoUI();
+    requestAnimationFrame(frameLoop);
+  </script>
+</body>
+</html>

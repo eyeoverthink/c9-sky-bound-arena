@@ -1,0 +1,19 @@
+{
+  "name": "@eyeoverthink/c9-sky-bound-arena",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Cloud9 x JetBrains 'Sky's The Limit' Hackathon 2026 entry: deterministic 60Hz arcade mini-game with strict containment bounds, 8x8 live scouting telemetry heatmap, and WebCrypto Ed25519 verified booth leaderboard receipts.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/eyeoverthink/c9-sky-bound-arena.git"
+  },
+  "homepage": "https://eyeoverthink.github.io/c9-sky-bound-arena/",
+  "main": "src/arena-engine.js",
+  "scripts": {
+    "test": "node --test test/arena.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
